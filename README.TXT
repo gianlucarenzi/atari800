@@ -1,4 +1,4 @@
-Atari800 emulator version 7.2.1
+Atari800 emulator version 7.3.1
 -------------------------------
 
 About this fork
