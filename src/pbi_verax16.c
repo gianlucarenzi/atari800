@@ -2942,7 +2942,8 @@ void PBI_VERAX16_Reset(void)
 }
 
 /* The VERA X16 board carries a RAMbo 256K expansion banked through PORTB,
- * so with the card present the machine always has that RAM.  Called on
+ * so with the card present the machine always has that RAM: with the VEBRA
+ * bitstream too (-vebra), it is the same board.  Called on
  * every machine (re)initialisation, before the memory is set up. */
 void PBI_VERAX16_ForceRAMbo(void)
 {
@@ -2950,13 +2951,14 @@ void PBI_VERAX16_ForceRAMbo(void)
         return;
     if (Atari800_machine_type != Atari800_MACHINE_XLXE)
     {
-        VERAX16_LOG(1, "VeraX16: not an XL/XE machine, RAMbo 256K expansion not enabled");
+        VERAX16_LOG(1, "%s: not an XL/XE machine, RAMbo 256K expansion not enabled",
+                  vebra_mode ? "VEBRA" : "VeraX16");
         return;
     }
     if (MEMORY_ram_size != MEMORY_RAM_320_RAMBO)
     {
-        VERAX16_LOG(1, "VeraX16: RAM %dKB -> 320KB (RAMbo 256K via PORTB)",
-                  MEMORY_ram_size);
+        VERAX16_LOG(1, "%s: RAM %dKB -> 320KB (RAMbo 256K via PORTB)",
+                  vebra_mode ? "VEBRA" : "VeraX16", MEMORY_ram_size);
         MEMORY_ram_size = MEMORY_RAM_320_RAMBO;
     }
 }

@@ -32,8 +32,8 @@ What the fork adds to upstream Atari800:
     2D blitter at $D11B-$D11D, no audio. Same PBI card as -verax16, selected instead of
     it; built with the same --enable-pbi_verax16. "atari800 -help" lists the -vebra-*
     options. Engine check: test/vebra/run.sh.
-  * Enabling the VERA card also enables a RAMbo 256K memory expansion
-    banked through PORTB (320KB in all) on XL/XE machines.
+  * Enabling the VERA card (-verax16) or the VEBRA (-vebra) also enables a RAMbo 256K
+    memory expansion banked through PORTB (320KB in all) on XL/XE machines.
   * util/x16-hardware-tests: X16 VERA test programs adapted to run on the
     Atari with the VERA card.
 
