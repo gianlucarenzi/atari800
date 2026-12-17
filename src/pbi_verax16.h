@@ -2,7 +2,9 @@
  * pbi_verax16.h - VeraX16 FPGA video card emulation for Atari 8-bit PBI
  *
  * Emulates a VERA (Video Enhanced Retro Adapter) chip from Commander X16,
- * interfaced as an Atari Parallel Bus Interface (PBI) device.
+ * interfaced as an Atari Parallel Bus Interface (PBI) device.  The same card
+ * with the blit-0.1 bitstream is the VEBRA (Versatile Embedded Blitter Retro
+ * Adapter): -vebra, see vebra_blit.h.
  *
  * Hardware memory map (when card is active via EXSEL/MPD):
  *   $D100-$D11F : VERA registers (32 registers, base mirrors X16 $9F20)
@@ -79,5 +81,9 @@ void PBI_VERAX16_SoundInit(unsigned int playback_freq, unsigned int channels, in
 void PBI_VERAX16_SoundMix(void *buffer, int sndn, unsigned int channels, int sample_size);
 
 extern int PBI_VERAX16_enabled;
+
+/* TRUE when the card is the VEBRA (Versatile Embedded Blitter Retro Adapter): the same board with
+ * the blit-0.1 bitstream (-vebra), not the VeraX16 (VERA 48.0.1) one */
+int PBI_VERAX16_IsVebra(void);
 
 #endif /* PBI_VERAX16_H_ */
