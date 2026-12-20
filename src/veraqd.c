@@ -134,6 +134,8 @@ static void core_reset(VERAQD_t *q)
     q->mh = 0;
     q->asleep = 0;
     q->idle = 0;
+    q->sn = 0;                          /* a restart ends a list and a record */
+    q->rec = 0; q->rov = 0; q->rlim = 0;
 }
 
 void VERAQD_Init(VERAQD_t *q, const VEBRA_BLT_mem_t *mem, const uint16_t *fw, uint64_t now, int nodesk)
@@ -242,6 +244,23 @@ static int step(VERAQD_t *q, uint64_t until, unsigned *ev)
             case 0: case 1: {
                 unsigned need = wide ? 2u : 1u;
 
+                if (q->sn) {                            /* a list: the byte comes from the VRAM (EXEC_LIST) */
+                    if (!blt_wait_free(q, until))
+                        return 1;
+                    q->idle = 0;
+                    res = ram_read(q, q->sa);
+                    q->sa = (q->sa + 1u) & 0x1FFFFu;
+                    if (q->sn) q->sn--;
+                    clocks = IO_CLOCKS + VERAQD_VRAM_CLOCKS;
+                    if (wide) {
+                        res |= (uint16_t)(ram_read(q, q->sa) << 8);
+                        q->sa = (q->sa + 1u) & 0x1FFFFu;
+                        if (q->sn) q->sn--;
+                        clocks += VERAQD_VRAM_CLOCKS + 2;
+                    }
+                    wr = 1;
+                    break;
+                }
                 if (cmd_count(q) < need) {
                     if (port == 1 && !wide) {           /* the command loop: idle when the blitter is free */
                         if (!blt_wait_free(q, until))
@@ -254,6 +273,8 @@ static int step(VERAQD_t *q, uint64_t until, unsigned *ev)
                     q->asleep = 1;
                     return 1;
                 }
+                if (q->rec && !blt_wait_free(q, until))   /* the record writes the VRAM: the blitter must be free */
+                    return 1;
                 q->idle = 0;
                 res = q->cmd[q->cmd_rd & (VERAQD_FIFO - 1)];
                 q->cmd_rd = (q->cmd_rd + 1) & 1023u;
@@ -262,6 +283,22 @@ static int step(VERAQD_t *q, uint64_t until, unsigned *ev)
                     q->cmd_rd = (q->cmd_rd + 1) & 1023u;
                 }
                 clocks = wide ? IO_GETW_CLOCKS : IO_GETB_CLOCKS;
+                if (q->rec) {
+                    if (q->rn >= q->rlim) { q->rec = 0; q->rov = 1; }       /* it does not fit: the record stops, the byte is not written */
+                    else {
+                        ram_write(q, q->ra, (uint8_t)res);
+                        q->ra = (q->ra + 1u) & 0x1FFFFu; q->rn++;
+                        clocks += VERAQD_VRAM_CLOCKS + 1;
+                    }
+                }
+                if (q->rec && wide) {
+                    if (q->rn >= q->rlim) { q->rec = 0; q->rov = 1; }
+                    else {
+                        ram_write(q, q->ra, (uint8_t)(res >> 8));
+                        q->ra = (q->ra + 1u) & 0x1FFFFu; q->rn++;
+                        clocks += VERAQD_VRAM_CLOCKS + 1;
+                    }
+                }
                 wr = 1;
                 break;
             }
@@ -281,6 +318,7 @@ static int step(VERAQD_t *q, uint64_t until, unsigned *ev)
                 break;
             case 5: res = q->scan & 0x1FFu; wr = 1; break;
             case 6: res = (uint16_t)((q->nodesk ? 0x8000u : 0u) | 1u); wr = 1; break;
+            case 7: res = q->rov ? 1u : q->rn; wr = 1; break;
             default: res = 0; wr = 1; break;
             }
         } else {
@@ -303,6 +341,12 @@ static int step(VERAQD_t *q, uint64_t until, unsigned *ev)
                 break;
             }
             case 1: q->va = (q->va & 0x10000u) | a; break;
+            case 16: q->sa = (q->sa & 0x10000u) | a; break;
+            case 17: q->sa = (q->sa & 0xFFFFu) | ((uint32_t)(a & 1u) << 16); break;
+            case 18: q->sn = (uint16_t)a; break;
+            case 19: q->ra = (q->ra & 0x10000u) | a; q->rn = 0; q->rov = 0; break;
+            case 20: q->ra = (q->ra & 0xFFFFu) | ((uint32_t)(a & 1u) << 16); q->rec = (a >> 1) & 1; break;
+            case 21: q->rlim = a; break;
             case 2: {
                 static const int step_of[4] = { 0, 1, -1, 2 };
 

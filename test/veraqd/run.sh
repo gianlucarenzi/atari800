@@ -5,6 +5,7 @@
 # chip plays: random commands of every group, the VRAM and the answers must equal the reference.
 # It also checks that the firmware built into src/veraqd_fw.h is the firmware of the board repository.
 #   test/veraqd/run.sh [SEEDS [SCENES [COMMANDS [GROUPS]]]]      defaults: 6 seeds of 3 scenes of 40 commands, all groups (511)
+#   QD_PIC=1|2           also records every scene into the VRAM and plays it from there (2: with limits that the list may not fit)
 #   VERAQD_BOARD=dir     the fpga-vera/qd-0.1 of VERA_ATARI_PBI (default: ../VERA_ATARI_PBI/fpga-vera/qd-0.1)
 set -e
 here=$(cd "$(dirname "$0")" && pwd)
@@ -32,6 +33,7 @@ seed=1
 while [ "$seed" -le "$seeds" ]; do
     mkdir -p "$tmp/s$seed"
     QD_RTL="$tmp/s$seed" "$tmp/qd_test" "$tmp/qd.hex" "$seed" "$scenes" "$cmds" "$groups" > /dev/null
-    "$tmp/check" "$tmp/qd.hex" "$tmp/s$seed" "$scenes" | tail -1
+    n=$(ls "$tmp/s$seed"/*.len | wc -l)    # QD_PIC=1|2: every scene is recorded and run again from the VRAM, so there are two (one when the list did not fit)
+    "$tmp/check" "$tmp/qd.hex" "$tmp/s$seed" "$n" | tail -1
     seed=$((seed + 1))
 done

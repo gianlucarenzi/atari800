@@ -75,6 +75,11 @@ typedef struct {
     /* the I/O unit */
     uint32_t va;                /* VRAM address, 17 bits */
     int vinc;                   /* step after an access: 0, +1, -1, +2 */
+    /* pictures (qde_sys.v): while sn != 0 GETB / GETC read the VRAM at sa instead of the FIFO; while rec every byte
+       taken from the FIFO is also written at ra (rn counts them) */
+    uint32_t sa, ra;            /* 17 bits */
+    uint16_t sn, rn, rlim;     /* rlim: the most bytes a record takes; rov: one did not fit */
+    int rec, rov;
     unsigned bidx;              /* the blitter window index the engine writes through */
     uint16_t scan;              /* the scanline the video is on (the owner keeps it) */
 
