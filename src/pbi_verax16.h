@@ -4,7 +4,8 @@
  * Emulates a VERA (Video Enhanced Retro Adapter) chip from Commander X16,
  * interfaced as an Atari Parallel Bus Interface (PBI) device.  The same card
  * with the blit-0.1 bitstream is the VEBRA (Versatile Embedded Blitter Retro
- * Adapter): -vebra, see vebra_blit.h.
+ * Adapter): -vebra, see vebra_blit.h; with the qd-0.1 bitstream (a QuickDraw
+ * engine) it is the VERAQD: -veraqd, see veraqd.h.
  *
  * Hardware memory map (when card is active via EXSEL/MPD):
  *   $D100-$D11F : VERA registers (32 registers, base mirrors X16 $9F20)
@@ -75,6 +76,17 @@ typedef struct {
 } VERA_RegSnap;
 
 void            PBI_VERAX16_GetRegSnap(VERA_RegSnap *s);
+
+/* The picture of the VERAQD (-veraqd): a 640x480 bitmap of 1 bpp from word fb_base * 4 of the VRAM,
+ * 80 bytes a row, bit 7 the leftmost pixel; 0 = col0, 1 = col1 (12 bit RGB); and a cursor of 16x16
+ * whose image and mask (32 bytes each) are at word cur_ptr * 4; output only when mode == 1. */
+typedef struct {
+    UBYTE mode;
+    int cur_en, cur_x, cur_y;
+    unsigned cur_ptr, col0, col1, fb_base;
+} VERA_QDView;
+
+void            PBI_VERAX16_GetQDView(VERA_QDView *v);
 const UBYTE    *PBI_VERAX16_GetVRAMPtr(void);
 
 void PBI_VERAX16_SoundInit(unsigned int playback_freq, unsigned int channels, int sample_size);
@@ -85,5 +97,8 @@ extern int PBI_VERAX16_enabled;
 /* TRUE when the card is the VEBRA (Versatile Embedded Blitter Retro Adapter): the same board with
  * the blit-0.1 bitstream (-vebra), not the VeraX16 (VERA 48.0.1) one */
 int PBI_VERAX16_IsVebra(void);
+
+/* TRUE when the card is the VERAQD: the same board with the qd-0.1 bitstream (-veraqd), the QuickDraw engine */
+int PBI_VERAX16_IsVeraQD(void);
 
 #endif /* PBI_VERAX16_H_ */

@@ -257,7 +257,7 @@ if WANT_PBI_BB
 atari800_SOURCES += pbi_bb.c pbi_bb.h
 endif
 if WANT_PBI_VERAX16
-atari800_SOURCES += pbi_verax16.c pbi_verax16.h vera_video.c vera_video.h vebra_blit.c vebra_blit.h
+atari800_SOURCES += pbi_verax16.c pbi_verax16.h vera_video.c vera_video.h vebra_blit.c vebra_blit.h veraqd.c veraqd.h veraqd_fw.h
 endif
 if WANT_PBI_MIO_OR_BB
 atari800_SOURCES += pbi_scsi.c pbi_scsi.h
