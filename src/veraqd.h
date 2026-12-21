@@ -1,7 +1,7 @@
 /*
- * veraqd.h - the QuickDraw engine of the VERAQD (VERA bitstream qd-0.1), as a clocked machine
+ * veraqd.h - the QuickDraw engine of the VERAQD (VERA bitstream qd), as a clocked machine
  *
- * VERAQD = the VERA board of the VeraX16 PBI card with the qd-0.1 bitstream (fpga-vera/qd-0.1 of
+ * VERAQD = the VERA board of the VeraX16 PBI card with the qd bitstream (fpga-vera/qd of
  * VERA_ATARI_PBI): a 640x480 1 bpp display with a 16x16 cursor, and a small processor, the QDE,
  * that runs QuickDraw from commands written to one register.  This file is the port of qde_core.v,
  * qde_sys.v and test/qde_iss.h (the instruction set simulator, which is the specification of the
@@ -17,7 +17,7 @@
  * vebra_blit.c (blitter.v, state by state, the same module as blit-0.1).
  *
  * Pure C: no atari800 headers, so that it can be tested alone against the scenes of the C reference
- * of QuickDraw (test/veraqd/veraqd_check.c).  Documentation/VERA-QD-0.1-Programmers-Reference.md of
+ * of QuickDraw (test/veraqd/veraqd_check.c).  Documentation/VERA-QD-Programmers-Reference.md of
  * VERA_ATARI_PBI describes the registers and the commands.
  *
  * Copyright (C) 2026 Gianluca Renzi <gianlucarenzi@eurek.it>
@@ -44,8 +44,8 @@
 
 /* the release of the bitstream (DCSEL 63: 'V', major, minor, build) and its interface (DCSEL 61: iface, caps) */
 #define VERAQD_VERSION_MAJOR 0u
-#define VERAQD_VERSION_MINOR 1u
-#define VERAQD_VERSION_BUILD 1u
+#define VERAQD_VERSION_MINOR 2u
+#define VERAQD_VERSION_BUILD 0u
 #define VERAQD_IFACE         1u
 #define VERAQD_CAPS          0xFFu
 

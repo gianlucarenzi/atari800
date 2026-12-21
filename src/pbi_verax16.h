@@ -4,7 +4,7 @@
  * Emulates a VERA (Video Enhanced Retro Adapter) chip from Commander X16,
  * interfaced as an Atari Parallel Bus Interface (PBI) device.  The same card
  * with the blit-0.1 bitstream is the VEBRA (Versatile Embedded Blitter Retro
- * Adapter): -vebra, see vebra_blit.h; with the qd-0.1 bitstream (a QuickDraw
+ * Adapter): -vebra, see vebra_blit.h; with the qd bitstream (a QuickDraw
  * engine) it is the VERAQD: -veraqd, see veraqd.h.
  *
  * Hardware memory map (when card is active via EXSEL/MPD):
@@ -98,7 +98,7 @@ extern int PBI_VERAX16_enabled;
  * the blit-0.1 bitstream (-vebra), not the VeraX16 (VERA 48.0.1) one */
 int PBI_VERAX16_IsVebra(void);
 
-/* TRUE when the card is the VERAQD: the same board with the qd-0.1 bitstream (-veraqd), the QuickDraw engine */
+/* TRUE when the card is the VERAQD: the same board with the qd bitstream (-veraqd), the QuickDraw engine */
 int PBI_VERAX16_IsVeraQD(void);
 
 #endif /* PBI_VERAX16_H_ */

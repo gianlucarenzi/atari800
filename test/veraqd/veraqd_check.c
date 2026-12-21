@@ -1,7 +1,7 @@
 /*
  * veraqd_check.c - checks src/veraqd.c (the QuickDraw engine of the VERAQD emulation) against the
  * scenes of the C reference of QuickDraw of the board repository (VERA_ATARI_PBI,
- * fpga-vera/qd-0.1/test/qd_test.c with QD_RTL=dir: the scenes the HDL testbench tb_qd_top.v plays).
+ * fpga-vera/qd/test/qd_test.c with QD_RTL=dir: the scenes the HDL testbench tb_qd_top.v plays).
  *
  * Usage:  veraqd_check fw.hex scenedir NSCENES    play sNNNN.* of the directory, as the CPU would
  *

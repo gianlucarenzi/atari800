@@ -1057,7 +1057,7 @@ int VERA_VIDEO_VramWrite(ULONG lo, ULONG hi)
 }
 
 /* ------------------------------------------------------------------
- * VERAQD (the qd-0.1 bitstream): mono_video.v.  The picture is a bitmap of 640x480 pixels at 1 bpp
+ * VERAQD (the qd bitstream): mono_video.v.  The picture is a bitmap of 640x480 pixels at 1 bpp
  * from word fb_base of the VRAM (taken at the start of the frame), 80 bytes a row, bit 7 the leftmost
  * pixel; pixel 0 is col0 and pixel 1 col1 (12 bit RGB); a cursor of 16x16 (image and mask of 32 bytes
  * each, two bytes a row, at word cur_ptr * 4) is taken at every line and shows through its mask: mask 1

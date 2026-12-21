@@ -1,5 +1,5 @@
 /*
- * veraqd.c - the QuickDraw engine of the VERAQD (VERA bitstream qd-0.1), as a clocked machine.
+ * veraqd.c - the QuickDraw engine of the VERAQD (VERA bitstream qd), as a clocked machine.
  * See veraqd.h.  This is qde_core.v + qde_sys.v (test/qde_iss.h of VERA_ATARI_PBI is the specification of
  * the instructions) with the clock cost of every instruction and of every wait of the I/O unit.
  *

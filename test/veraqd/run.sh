@@ -1,15 +1,15 @@
 #!/bin/sh
 # Checks the engine of the VERAQD emulation (src/veraqd.c: the QDE processor with the firmware of the
-# bitstream, and its blitter) against the C reference of QuickDraw of the qd-0.1 bitstream
+# bitstream, and its blitter) against the C reference of QuickDraw of the qd bitstream
 # (VERA_ATARI_PBI, next to this repository).  The scenes are the ones the HDL testbench of the whole
 # chip plays: random commands of every group, the VRAM and the answers must equal the reference.
 # It also checks that the firmware built into src/veraqd_fw.h is the firmware of the board repository.
 #   test/veraqd/run.sh [SEEDS [SCENES [COMMANDS [GROUPS]]]]      defaults: 6 seeds of 3 scenes of 40 commands, all groups (511)
 #   QD_PIC=1|2           also records every scene into the VRAM and plays it from there (2: with limits that the list may not fit)
-#   VERAQD_BOARD=dir     the fpga-vera/qd-0.1 of VERA_ATARI_PBI (default: ../VERA_ATARI_PBI/fpga-vera/qd-0.1)
+#   VERAQD_BOARD=dir     the fpga-vera/qd of VERA_ATARI_PBI (default: ../VERA_ATARI_PBI/fpga-vera/qd)
 set -e
 here=$(cd "$(dirname "$0")" && pwd)
-board=${VERAQD_BOARD:-$here/../../../VERA_ATARI_PBI/fpga-vera/qd-0.1}
+board=${VERAQD_BOARD:-$here/../../../VERA_ATARI_PBI/fpga-vera/qd}
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 seeds=${1:-6}

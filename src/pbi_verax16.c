@@ -139,7 +139,7 @@ int PBI_VERAX16_enabled = FALSE;
  * of the VeraX16 (48.0.1) bitstream; what differs is switched by vebra_mode. */
 static int vebra_mode = FALSE;
 
-/* VERAQD is this same board loaded with the qd-0.1 bitstream (fpga-vera/qd-0.1 of VERA_ATARI_PBI): a
+/* VERAQD is this same board loaded with the qd bitstream (fpga-vera/qd of VERA_ATARI_PBI): a
  * 640x480 1 bpp display with a 16x16 cursor, the SD card and the PBI registers of the others, and no
  * layers, sprites, palette, audio or FX.  A small processor in the FPGA runs QuickDraw from the commands
  * written to one register ($0D), through the same blitter as the VEBRA's (veraqd.h): the emulation
@@ -149,7 +149,7 @@ static int  veraqd_mode = FALSE;
 static char veraqd_rom_filename[FILENAME_MAX] = "";
 static char veraqd_fw_filename[FILENAME_MAX] = "";      /* -veraqd-fw: another firmware (hex of qdasm.py) */
 static uint16_t veraqd_pm[VERAQD_PM_SIZE];              /* the firmware the engine loads at power-on */
-/* the two cards with a mono screen and no audio FIFO (the blit-0.1 and the qd-0.1 bitstreams) */
+/* the two cards with a mono screen and no audio FIFO (the blit-0.1 and the qd bitstreams) */
 #define MONO_BOARD (vebra_mode || veraqd_mode)
 #define BOARD_NAME (veraqd_mode ? "VERAQD" : vebra_mode ? "VEBRA" : "VeraX16")
 static int verax16_cs    = FALSE;  /* card selected: TRUE after $D1FF written with device mask */
@@ -1475,7 +1475,7 @@ static UWORD vera_scanline_read_value(void)
 }
 
 /* ------------------------------------------------------------------ */
-/* VERAQD: the qd-0.1 bitstream                                         */
+/* VERAQD: the qd bitstream                                         */
 /* ------------------------------------------------------------------ */
 
 static VERAQD_t veraqd;
@@ -2929,7 +2929,7 @@ int PBI_VERAX16_Initialise(int *argc, char *argv[])
             arg = alias;
         }
 
-        /* -veraqd[-X]: the options of the same card with the qd-0.1 bitstream (QuickDraw engine), which
+        /* -veraqd[-X]: the options of the same card with the qd bitstream (QuickDraw engine), which
          * are those of -verax16[-X] (no audio either: no -veraqd-psg-volume) */
         if (recognized)
             ;
@@ -3086,7 +3086,7 @@ int PBI_VERAX16_Initialise(int *argc, char *argv[])
                 Log_print("\t-vebra-rom F        OS handler ROM of the VEBRA (none by default: the VeraX16 one paints text on the desktop)");
                 Log_print("\t-vebra-X ...        The options -verax16-X (pbi-id, config-ms, debuglevel, scale, renderer, sdcard)");
                 Log_print("\t                    for the VEBRA; there is no -vebra-psg-volume");
-                Log_print("\t-veraqd             Enable the VERAQD PBI card: the same board with the qd-0.1 bitstream (QuickDraw");
+                Log_print("\t-veraqd             Enable the VERAQD PBI card: the same board with the qd bitstream (QuickDraw");
                 Log_print("\t                    engine: 640x480 1 bpp, cursor, a processor that runs QuickDraw from commands,");
                 Log_print("\t                    no audio, no layers, no FX); also enables RAMbo 256K");
                 Log_print("\t--use-veraqd        Alias for -veraqd");
