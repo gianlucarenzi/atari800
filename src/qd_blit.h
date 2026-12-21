@@ -1,18 +1,13 @@
 /*
- * vebra_blit.h - the 1 bpp blitter and the power-on desktop of the VEBRA
- *                (VERA bitstream blit-0.1), as a clocked state machine
+ * qd_blit.h - the 1 bpp blitter of the qd bitstream, as a clocked state machine
  *
- * VEBRA = Versatile Embedded Blitter Retro Adapter: the VERA board of the
- * VeraX16 PBI card with the blit-0.1 bitstream (fpga-vera/blit-0.1).  This
- * file is a port of blitter.v and boot_desktop.v, state by state: it reads
- * and writes the VRAM in the same order as the HDL and takes the same
- * number of 25 MHz clocks (no RAM contention), so the results of a blit
- * that overlaps its own source, and the time BUSY stays up, are those of
- * the chip.  Documentation/VERA-BLIT-0.1-Programmers-Reference.md of
- * VERA_ATARI_PBI describes the registers.
+ * A port of blitter.v, state by state: it reads and writes the VRAM in the
+ * same order as the HDL and takes the same number of 25 MHz clocks (no RAM
+ * contention), so the results of a blit that overlaps its own source, and the
+ * time BUSY stays up, are those of the chip.  Documentation/VERA-QD-Programmers-Reference.md
+ * of VERA_ATARI_PBI describes the registers.
  *
- * Pure C: no atari800 headers, so that it can be tested alone against the
- * C model of the bitstream (test/vebra_blit_check.c).
+ * Pure C: no atari800 headers, so that it can be tested alone.
  *
  * Copyright (C) 2026 Gianluca Renzi <gianlucarenzi@eurek.it>
  *
@@ -25,8 +20,8 @@
  * (at your option) any later version.
  */
 
-#ifndef VEBRA_BLIT_H_
-#define VEBRA_BLIT_H_
+#ifndef QD_BLIT_H_
+#define QD_BLIT_H_
 
 #include <stdint.h>
 
@@ -38,10 +33,10 @@ typedef struct {
     void *ctx;
     uint32_t (*read32)(void *ctx, uint32_t waddr);
     void     (*write)(void *ctx, uint32_t waddr, unsigned lanes, uint8_t data);
-} VEBRA_BLT_mem_t;
+} QD_BLT_mem_t;
 
 typedef struct {
-    VEBRA_BLT_mem_t mem;
+    QD_BLT_mem_t mem;
     uint64_t now;               /* time of the blitter, in 25 MHz clocks */
 
     /* registers (blitter.v: the window $1B-$1D) */
@@ -69,29 +64,26 @@ typedef struct {
     uint32_t rdword;            /* word it read */
     uint8_t  done_pulse;
 
-    /* power-on desktop */
-    int      boot;              /* 0 = done; 1..4 = the phases of boot_desktop.v */
-} VEBRA_BLT_t;
+} QD_BLT_t;
 
-#define VEBRA_BLT_NREGS 23      /* blitter registers 0..22 */
+#define QD_BLT_NREGS 23      /* blitter registers 0..22 */
 
-/* returned by VEBRA_BLT_Run */
-#define VEBRA_BLT_EV_DONE 1     /* a blit or a list ended: IEN/ISR bit 3 */
-#define VEBRA_BLT_EV_BOOT 2     /* the power-on desktop is painted: layer 0 and VGA on */
+/* returned by QD_BLT_Run */
+#define QD_BLT_EV_DONE 1     /* a blit or a list ended: IEN/ISR bit 3 */
 
-/* Power-on: reset registers, and the desktop starts at time `now`. */
-void     VEBRA_BLT_Init(VEBRA_BLT_t *b, const VEBRA_BLT_mem_t *mem, uint64_t now);
+/* Power-on: reset registers; the blitter time starts at `now`. */
+void     QD_BLT_Init(QD_BLT_t *b, const QD_BLT_mem_t *mem, uint64_t now);
 
-/* Let the blitter work up to time `until`; returns VEBRA_BLT_EV_* flags. */
-unsigned VEBRA_BLT_Run(VEBRA_BLT_t *b, uint64_t until);
+/* Let the blitter work up to time `until`; returns QD_BLT_EV_* flags. */
+unsigned QD_BLT_Run(QD_BLT_t *b, uint64_t until);
 
 /* The window as the CPU sees it: reg = 0x1B (index), 0x1C (data), 0x1D
- * (control / status).  The caller runs VEBRA_BLT_Run to the time of the access
+ * (control / status).  The caller runs QD_BLT_Run to the time of the access
  * first. */
-void     VEBRA_BLT_Write(VEBRA_BLT_t *b, unsigned reg, uint8_t value);
-uint8_t  VEBRA_BLT_Read(VEBRA_BLT_t *b, unsigned reg);
+void     QD_BLT_Write(QD_BLT_t *b, unsigned reg, uint8_t value);
+uint8_t  QD_BLT_Read(QD_BLT_t *b, unsigned reg);
 
-/* BUSY of $1D, the desktop included */
-int      VEBRA_BLT_Busy(const VEBRA_BLT_t *b);
+/* BUSY of $1D */
+int      QD_BLT_Busy(const QD_BLT_t *b);
 
-#endif /* VEBRA_BLIT_H_ */
+#endif /* QD_BLIT_H_ */

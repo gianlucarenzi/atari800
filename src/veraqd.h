@@ -14,7 +14,7 @@
  * waits as it does (an empty command FIFO, a full answer FIFO, the blitter busy).  The VRAM unit takes
  * VERAQD_VRAM_CLOCKS clocks an access and there is no contention with the video fetch: the
  * emulation is exact to a few clocks an instruction, not to the clock.  The blitter is
- * vebra_blit.c (blitter.v, state by state, the same module as blit-0.1).
+ * qd_blit.c (blitter.v, state by state).
  *
  * Pure C: no atari800 headers, so that it can be tested alone against the scenes of the C reference
  * of QuickDraw (test/veraqd/veraqd_check.c).  Documentation/VERA-QD-Programmers-Reference.md of
@@ -35,7 +35,7 @@
 #define VERAQD_H_
 
 #include <stdint.h>
-#include "vebra_blit.h"
+#include "qd_blit.h"
 
 #define VERAQD_PM_SIZE 4096             /* program memory, words */
 #define VERAQD_DM_SIZE 512              /* data memory, words */
@@ -50,8 +50,8 @@
 #define VERAQD_CAPS          0xFFu
 
 typedef struct {
-    VEBRA_BLT_t blt;            /* the blitter (blitter.v); its window is the CPU's while the engine is halted */
-    VEBRA_BLT_mem_t mem;        /* the VRAM (the same RAM the blitter works on) */
+    QD_BLT_t blt;            /* the blitter (blitter.v); its window is the CPU's while the engine is halted */
+    QD_BLT_mem_t mem;        /* the VRAM (the same RAM the blitter works on) */
 
     /* time, in 25 MHz clocks */
     uint64_t now;               /* of the engine: it is never behind the blitter's */
@@ -99,7 +99,7 @@ typedef struct {
 
 /* Power-on: the firmware (4096 words; NULL keeps pm as it is), the engine starts at time `now`.
  * nodesk = 1 makes VERS read bit 15 (no desktop: the tests that compare whole VRAMs). */
-void     VERAQD_Init(VERAQD_t *q, const VEBRA_BLT_mem_t *mem, const uint16_t *fw, uint64_t now, int nodesk);
+void     VERAQD_Init(VERAQD_t *q, const QD_BLT_mem_t *mem, const uint16_t *fw, uint64_t now, int nodesk);
 
 /* Let the engine and the blitter work up to time `until`; returns VERAQD_EV_* flags. */
 unsigned VERAQD_Run(VERAQD_t *q, uint64_t until);

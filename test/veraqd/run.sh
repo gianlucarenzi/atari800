@@ -26,7 +26,7 @@ if ! cmp -s "$tmp/veraqd_fw.h" "$here/../../src/veraqd_fw.h"; then
 fi
 echo "PASS veraqd: the built-in firmware is the one of the board repository"
 
-cc -std=c99 -O2 -Wall -Wextra -o "$tmp/check" "$here/veraqd_check.c" "$here/../../src/veraqd.c" "$here/../../src/vebra_blit.c"
+cc -std=c99 -O2 -Wall -Wextra -o "$tmp/check" "$here/veraqd_check.c" "$here/../../src/veraqd.c" "$here/../../src/qd_blit.c"
 cc -O2 -Wno-unused-function -o "$tmp/qd_test" "$board/test/qd_test.c"
 
 seed=1

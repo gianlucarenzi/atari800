@@ -51,6 +51,10 @@ static ULONG         vera_line_hi[2][VERA_H];
 #define VERA_BUCKETS      (0x20000u >> VERA_BUCKET_SHIFT)
 #define VERA_LINE_WORDS   ((VERA_H + 31) / 32)
 static Uint32        vera_bucket_lines[VERA_BUCKETS][VERA_LINE_WORDS];
+/* palette writes only recolour: a line rendered with an older palette
+ * version is recoloured from its stored indices, not rendered again */
+static unsigned int  vera_palette_version = 1;
+static unsigned int  vera_line_palver[VERA_H];
 /* VRAM writes seen (VERA_VIDEO_VramWrite): a line copied from the one above
  * needs nothing written since that one was rendered */
 static unsigned int  vera_vram_wcount = 0;
@@ -183,7 +187,7 @@ static int vera_open_window(void)
 
     int scale = vera_fit_scale();
 
-    vera_win = SDL_CreateWindow(PBI_VERAX16_IsVeraQD() ? "VERAQD [A8]" : PBI_VERAX16_IsVebra() ? "VEBRA [A8]" : "VERA [A8]",
+    vera_win = SDL_CreateWindow(PBI_VERAX16_IsVeraQD() ? "VERAQD [A8]" : "VERA [A8]",
                                 wx, wy,
                                 VERA_W * scale, VERA_H * scale,
                                 SDL_WINDOW_SHOWN | SDL_WINDOW_RESIZABLE);
@@ -261,9 +265,10 @@ static inline Uint32 get_output_color(const UBYTE *vram, UBYTE dc_video, int idx
 }
 
 /* colour of each index for the current palette and output mode: rebuilt
- * when the video version (palette writes included) or the mode changed
+ * when the palette version, the video version or the mode changed
  * (256 entries instead of one palette decode per output pixel) */
 static Uint32       vera_pal_cache[256];
+static unsigned int vera_pal_cache_pver = 0;
 static unsigned int vera_pal_cache_vver = 0;
 static UBYTE        vera_pal_cache_mode = 0xFF;
 
@@ -272,7 +277,9 @@ static const Uint32 *vera_palette(const UBYTE *vram, UBYTE dc_video)
     unsigned int vver = PBI_VERAX16_GetVideoVersion();
     UBYTE mode = dc_video & 0x07u;
 
-    if (vera_pal_cache_vver != vver || vera_pal_cache_mode != mode) {
+    if (vera_pal_cache_pver != vera_palette_version || vera_pal_cache_vver != vver
+        || vera_pal_cache_mode != mode) {
+        vera_pal_cache_pver = vera_palette_version;
         vera_pal_cache_vver = vver;
         vera_pal_cache_mode = mode;
         for (int i = 0; i < 256; i++)
@@ -569,9 +576,8 @@ void VERA_VIDEO_SpriteDrawCounts(const UBYTE *vram, int ly, UBYTE draw_n[128])
     int i;
 
     memset(draw_n, 0, 128);
-    /* sprite_renderer.v of the VEBRA looks at a sprite every third clock (the attribute RAM goes
-     * through registers: 3 phases), the one of the VERA 48.0.1 every clock */
-    const unsigned int step = PBI_VERAX16_IsVebra() ? 3u : 1u;
+    /* sprite_renderer.v of the VERA 48.0.1 looks at a sprite every clock */
+    const unsigned int step = 1u;
 
     for (i = 0; i < 128 && tf < SPRITE_CLOCKS; i++, tf += step) {
         ULONG addr = 0x1FC00u + (ULONG)i * 8u;
@@ -733,7 +739,7 @@ static void vera_line_buckets(int py, int set)
 /* the last full line rendered (or copied) and what it was rendered from */
 static int           vera_dup_py = -1;
 static int           vera_dup_src;
-static unsigned int  vera_dup_vver, vera_dup_wcount;
+static unsigned int  vera_dup_vver, vera_dup_wcount, vera_dup_pver;
 static VERA_RegSnap  vera_dup_rs;
 
 /* the line whose buffers hold a full render, and the registers it used: a
@@ -797,10 +803,10 @@ static void render_scanline_range_inner(int py, int xstart, int xend)
 
         /* DC_VSCALE < 128 shows a source line on several output lines: when
          * the line above shows the same one and nothing was written since it
-         * was rendered (palette writes bump the video version), this line is
-         * the same, copy it */
+         * was rendered, this line is the same, copy it */
         if (!vera_ref && !vera_exact && vera_dup_py >= 0 && py == vera_dup_py + 1 && src == vera_dup_src
             && vver == vera_dup_vver && vera_vram_wcount == vera_dup_wcount
+            && vera_palette_version == vera_dup_pver
             && memcmp(&rs, &vera_dup_rs, sizeof rs) == 0) {
             size_t o = (size_t)py * VERA_W;
 
@@ -821,6 +827,7 @@ static void render_scanline_range_inner(int py, int xstart, int xend)
             vera_dup_src = src;
             vera_dup_vver = vver;
             vera_dup_wcount = vera_vram_wcount;
+            vera_dup_pver = vera_palette_version;
             vera_dup_rs = rs;
         }
         vera_line_lo[0][py] = vera_line_lo[1][py] = 0xFFFFFFFFu;
@@ -995,9 +1002,11 @@ int VERA_VIDEO_VramWrite(ULONG lo, ULONG hi)
     PBI_VERAX16_GetRegSnap(&rs);
     video = rs.dc[0][0];
 
-    /* palette: every pixel */
-    if (vera_ranges_overlap(lo, hi, 0x1FA00u, 0x1FBFFu))
-        return 1;
+    /* palette: every pixel, but the layer and sprite indices stay valid */
+    if (vera_ranges_overlap(lo, hi, 0x1FA00u, 0x1FBFFu)) {
+        vera_palette_version++;
+        return 0;
+    }
     /* sprites: their attributes change the lines of the sprite only (the
      * old rectangle now, the new one once written: vera_sprite_flush);
      * their data can be anywhere */
@@ -1146,6 +1155,7 @@ void VERA_VIDEO_Reset(void)
     memset(vera_sprite_z_fb, 0, sizeof(vera_sprite_z_fb));
     memset(vera_fb, 0, sizeof(vera_fb));
     memset(vera_line_version, 0, sizeof(vera_line_version));
+    memset(vera_line_palver, 0, sizeof(vera_line_palver));
     memset(vera_line_lo, 0xFF, sizeof(vera_line_lo));
     memset(vera_line_hi, 0, sizeof(vera_line_hi));
     memset(vera_bucket_lines, 0, sizeof(vera_bucket_lines));
@@ -1176,10 +1186,15 @@ void VERA_VIDEO_Scanline(UWORD scanline)
                are those it was rendered with */
             vera_start_py = (int)scanline;
             PBI_VERAX16_GetRegSnap(&vera_start_rs);
+            if (vera_line_palver[scanline] != vera_palette_version) {
+                vera_line_palver[scanline] = vera_palette_version;
+                VERA_VIDEO_Recolor(scanline, 0);
+            }
             return;
         }
         vera_line_version[scanline] = version;
         vera_line_src[scanline] = src;
+        vera_line_palver[scanline] = vera_palette_version;
     }
     render_scanline_range((int)scanline, 0, VERA_W);
 }

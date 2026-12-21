@@ -17,11 +17,6 @@ What the fork adds to upstream Atari800:
     card through VERA SPI (-verax16-sdcard) and the 2KB OS handler ROM at
     $D800-$DFFF (-verax16-rom). It follows firmware 48.0.1. Run
     "atari800 -help" for all -verax16-* options.
-  * VEBRA PBI card (-vebra): the same board with the blit-0.1 bitstream (Versatile
-    Embedded Blitter Retro Adapter): fixed 640x480 1 bpp screen, power-on desktop and a
-    2D blitter at $D11B-$D11D, no audio. Same PBI card as -verax16, selected instead of
-    it; built with the same --enable-pbi_verax16. "atari800 -help" lists the -vebra-*
-    options. Engine check: test/vebra/run.sh.
   * VERAQD PBI card (-veraqd): the same board with the qd bitstream (QuickDraw engine):
     fixed 640x480 1 bpp screen with a 16x16 hardware cursor, a small processor in the FPGA
     that runs QuickDraw (rectangles, ovals, lines, polygons, arcs, copying, text) from
@@ -31,7 +26,7 @@ What the fork adds to upstream Atari800:
     built with the same --enable-pbi_verax16. "atari800 -help" lists the -veraqd-* options;
     the config file keys are VERAQD_ROM, VERAQD_FW and VERAQD_X for every -verax16-X
     setting. Engine check: test/veraqd/run.sh.
-  * Enabling the VERA card (-verax16), the VEBRA (-vebra) or the VERAQD (-veraqd) also
+  * Enabling the VERA card (-verax16), the VERAQD (-veraqd) also
     enables a RAMbo 256K memory expansion banked through PORTB (320KB in all) on XL/XE
     machines.
   * util/x16-hardware-tests: X16 VERA test programs adapted to run on the

@@ -38,7 +38,7 @@ static void wr(void *ctx, uint32_t w, unsigned lanes, uint8_t d)
         if (lanes & (1u << i)) ram[((w << 2) + i) & (VRAM_SIZE - 1)] = d;
 }
 
-static const VEBRA_BLT_mem_t mem = { NULL, rd32, wr };
+static const QD_BLT_mem_t mem = { NULL, rd32, wr };
 static uint16_t fw[VERAQD_PM_SIZE];
 
 static int load_fw(const char *path)

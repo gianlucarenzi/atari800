@@ -87,18 +87,18 @@ static void sub(VERAQD_t *q, uint16_t a, uint16_t b, int cin, uint16_t *res)    
 /* the blitter up to the time of the engine */
 static void blt_sync(VERAQD_t *q)
 {
-    VEBRA_BLT_Run(&q->blt, q->now);
+    QD_BLT_Run(&q->blt, q->now);
 }
 
 /* Wait (clock by clock) until the blitter is free; 0 when `until` came first. */
 static int blt_wait_free(VERAQD_t *q, uint64_t until)
 {
     blt_sync(q);
-    while (VEBRA_BLT_Busy(&q->blt)) {
+    while (QD_BLT_Busy(&q->blt)) {
         if (q->now >= until)
             return 0;
         q->now++;
-        VEBRA_BLT_Run(&q->blt, q->now);
+        QD_BLT_Run(&q->blt, q->now);
     }
     return 1;
 }
@@ -118,7 +118,7 @@ static void ram_write(VERAQD_t *q, uint32_t a, uint8_t v)
 /* the blitter window the engine writes through (eb_wr): a write of $1B / $1C / $1D */
 static void win_write(VERAQD_t *q, unsigned reg, uint8_t v)
 {
-    VEBRA_BLT_Write(&q->blt, reg, v);
+    QD_BLT_Write(&q->blt, reg, v);
 }
 
 /* ---------------------------------------------------------------------- */
@@ -138,7 +138,7 @@ static void core_reset(VERAQD_t *q)
     q->rec = 0; q->rov = 0; q->rlim = 0;
 }
 
-void VERAQD_Init(VERAQD_t *q, const VEBRA_BLT_mem_t *mem, const uint16_t *fw, uint64_t now, int nodesk)
+void VERAQD_Init(VERAQD_t *q, const QD_BLT_mem_t *mem, const uint16_t *fw, uint64_t now, int nodesk)
 {
     uint16_t keep[VERAQD_PM_SIZE];
 
@@ -152,8 +152,7 @@ void VERAQD_Init(VERAQD_t *q, const VEBRA_BLT_mem_t *mem, const uint16_t *fw, ui
     q->mem = *mem;
     q->now = now;
     q->nodesk = nodesk;
-    VEBRA_BLT_Init(&q->blt, mem, now);
-    q->blt.boot = 0;                    /* the desktop is painted by the firmware, not by boot_desktop.v */
+    QD_BLT_Init(&q->blt, mem, now);
     core_reset(q);
     q->col0 = 0xFFFu;
     q->col1 = 0x000u;
@@ -313,7 +312,7 @@ static int step(VERAQD_t *q, uint64_t until, unsigned *ev)
                 break;
             case 4:
                 blt_sync(q);
-                res = VEBRA_BLT_Busy(&q->blt) ? 0x80 : 0x00;
+                res = QD_BLT_Busy(&q->blt) ? 0x80 : 0x00;
                 wr = 1;
                 break;
             case 5: res = q->scan & 0x1FFu; wr = 1; break;
@@ -431,7 +430,7 @@ unsigned VERAQD_Run(VERAQD_t *q, uint64_t until)
     }
     if (q->now < until && (q->halt || q->asleep))
         q->now = until;                 /* the engine sleeps: the time goes on */
-    VEBRA_BLT_Run(&q->blt, until);
+    QD_BLT_Run(&q->blt, until);
     return ev;
 }
 
@@ -481,7 +480,7 @@ void VERAQD_Write(VERAQD_t *q, unsigned reg, uint8_t v)
     case 0x1B: case 0x1C: case 0x1D:    /* the blitter window: the CPU's while the engine is halted */
         if (q->halt) {
             blt_sync(q);
-            VEBRA_BLT_Write(&q->blt, reg, v);
+            QD_BLT_Write(&q->blt, reg, v);
         }
         break;
     default:
@@ -512,7 +511,7 @@ uint8_t VERAQD_Read(VERAQD_t *q, unsigned reg, int no_side_effects)
         blt_sync(q);
         return (uint8_t)((VERAQD_Busy(q) ? 0x80u : 0u) | (q->halt ? 0x40u : 0u) | (rc ? 0x20u : 0u) |
                          (cmd >= VERAQD_FIFO ? 0x10u : 0u) | (cmd == 0 ? 0x08u : 0u) |
-                         (rc >= VERAQD_FIFO ? 0x04u : 0u) | (VEBRA_BLT_Busy(&q->blt) ? 0x02u : 0u));
+                         (rc >= VERAQD_FIFO ? 0x04u : 0u) | (QD_BLT_Busy(&q->blt) ? 0x02u : 0u));
     }
     case 0x0F:                          /* QD_FREE */
         n = VERAQD_FIFO - 1u - (cmd_count(q) & 511u);
@@ -532,7 +531,7 @@ uint8_t VERAQD_Read(VERAQD_t *q, unsigned reg, int no_side_effects)
         uint8_t saved = q->blt.idx, v;
 
         blt_sync(q);
-        v = VEBRA_BLT_Read(&q->blt, reg);
+        v = QD_BLT_Read(&q->blt, reg);
         if (no_side_effects || !q->halt)    /* only the CPU's own reads (engine halted) step the index */
             q->blt.idx = saved;
         return v;

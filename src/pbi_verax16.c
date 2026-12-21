@@ -75,7 +75,7 @@
 #include "pbi.h"
 #include "pbi_verax16.h"
 #include "vera_video.h"
-#include "vebra_blit.h"
+#include "qd_blit.h"
 #include "veraqd.h"
 #include "veraqd_fw.h"
 #include "util.h"
@@ -121,9 +121,6 @@ static int   verax16_debuglevel = 0;
 /* OS handler ROM (2 KB, copied to $D800-$DFFF when device is selected) */
 static UBYTE *verax16_rom               = NULL;
 static char   verax16_rom_filename[FILENAME_MAX] = "";
-/* The ROM of the VEBRA is its own: the handler of the VeraX16 ("V:", text mode on layer 1) would
- * paint over the desktop, so VERAX16_ROM of the config file is not used with -vebra. */
-static char   vebra_rom_filename[FILENAME_MAX] = "";
 static char   verax16_sdcard_filename[FILENAME_MAX] = "";
 static FILE  *verax16_sdcard_file       = NULL;
 static off_t  verax16_sdcard_size       = 0;
@@ -131,27 +128,18 @@ static int    verax16_sdcard_writable   = FALSE;
 
 int PBI_VERAX16_enabled = FALSE;
 
-/* VEBRA (Versatile Embedded Blitter Retro Adapter) is this same board loaded with the
- * blit-0.1 bitstream (fpga-vera/blit-0.1 of VERA_ATARI_PBI): the same PBI card, the same 32
- * registers at $D100, the same video generator, layers, sprites, palette and SPI, but no audio,
- * no composite output and no FX (only transparent writes, 4-bit mode and the 16-bit hop), a
- * power-on desktop, and a 1 bpp blitter in the registers $1B-$1D.  -vebra selects it instead
- * of the VeraX16 (48.0.1) bitstream; what differs is switched by vebra_mode. */
-static int vebra_mode = FALSE;
-
 /* VERAQD is this same board loaded with the qd bitstream (fpga-vera/qd of VERA_ATARI_PBI): a
  * 640x480 1 bpp display with a 16x16 cursor, the SD card and the PBI registers of the others, and no
  * layers, sprites, palette, audio or FX.  A small processor in the FPGA runs QuickDraw from the commands
- * written to one register ($0D), through the same blitter as the VEBRA's (veraqd.h): the emulation
- * runs the firmware of the bitstream.  -veraqd selects it; veraqd_mode is exclusive with vebra_mode.
- * Like the VEBRA it has no ROM of its own by default (VERAQD_ROM) and no -veraqd-psg-volume. */
+ * written to one register ($0D), through its blitter (veraqd.h): the emulation
+ * runs the firmware of the bitstream.  -veraqd selects it.
+ * It has no ROM of its own by default (VERAQD_ROM) and no -veraqd-psg-volume. */
 static int  veraqd_mode = FALSE;
 static char veraqd_rom_filename[FILENAME_MAX] = "";
 static char veraqd_fw_filename[FILENAME_MAX] = "";      /* -veraqd-fw: another firmware (hex of qdasm.py) */
 static uint16_t veraqd_pm[VERAQD_PM_SIZE];              /* the firmware the engine loads at power-on */
-/* the two cards with a mono screen and no audio FIFO (the blit-0.1 and the qd bitstreams) */
-#define MONO_BOARD (vebra_mode || veraqd_mode)
-#define BOARD_NAME (veraqd_mode ? "VERAQD" : vebra_mode ? "VEBRA" : "VeraX16")
+/* the qd bitstream has a mono screen and no audio FIFO */
+#define BOARD_NAME (veraqd_mode ? "VERAQD" : "VeraX16")
 static int verax16_cs    = FALSE;  /* card selected: TRUE after $D1FF written with device mask */
 
 /* ------------------------------------------------------------------ */
@@ -212,18 +200,10 @@ unsigned int PBI_VERAX16_GetVideoVersion(void)
 /* 128 KB VRAM — not cleared on soft chip reset, only on power-on */
 static UBYTE vera_vram[VERA_VRAM_SIZE];
 
-/* VEBRA: vera_vram[] above $1FA00 is what the video shows there (the palette RAM and the
- * sprite attribute RAM), which only the CPU writes; the blitter reaches the RAM under them,
- * kept here.  The CPU writes both and reads this one. */
-#define VEBRA_TOP_BASE 0x1FA00u
-static UBYTE vebra_top[VERA_VRAM_SIZE - VEBRA_TOP_BASE];
-
 /* the byte DATA0/DATA1 read at addr */
 static UBYTE vera_vram_peek(ULONG addr)
 {
     addr &= 0x1FFFFu;
-    if (vebra_mode && addr >= VEBRA_TOP_BASE)
-        return vebra_top[addr - VEBRA_TOP_BASE];
     return vera_vram[addr];
 }
 
@@ -654,8 +634,6 @@ static void vera_fx_write_data(ULONG address, int addr_nibble, UBYTE value)
     {
         vera_vram[address & 0x1FFFFu] = value;
     }
-    if (vebra_mode && (address & 0x1FFFFu) >= VEBRA_TOP_BASE)       /* the CPU writes the RAM too */
-        vebra_top[(address & 0x1FFFFu) - VEBRA_TOP_BASE] = vera_vram[address & 0x1FFFFu];
 }
 
 static void vera_fx_affine_prefetch(void)
@@ -1250,7 +1228,7 @@ static void vera_update_irq(void)
 
 static void vera_audio_update_aflow(void)
 {
-    if (MONO_BOARD)                     /* no audio FIFO: bit 3 of ISR is the blitter's / the engine's */
+    if (veraqd_mode)                    /* no audio FIFO: bit 3 of ISR is the engine's */
     {
         vera_update_irq();
         return;
@@ -1260,192 +1238,6 @@ static void vera_audio_update_aflow(void)
     else
         vera_isr &= ~VERA_AUDIO_AFLOW_MASK;
     vera_update_irq();
-}
-
-/* ------------------------------------------------------------------ */
-/* VEBRA: the blit-0.1 bitstream                                        */
-/* ------------------------------------------------------------------ */
-
-#define VEBRA_VERSION_MAJOR 0u          /* DCSEL 63: 'V', 0, 1, 2 (top.v VERSION_*) */
-#define VEBRA_VERSION_MINOR 1u
-#define VEBRA_VERSION_BUILD 2u
-#define VEBRA_BLIT_IFACE    1u          /* DCSEL 61: interface, capabilities, registers */
-#define VEBRA_BLIT_CAPS     0x7Fu       /* blitter, pattern, copy, IRQ, desktop, list, line */
-#define VEBRA_BLIT_NREGS    VEBRA_BLT_NREGS
-
-static VEBRA_BLT_t vebra_blt;
-static int vebra_dc_video_written = FALSE;     /* the CPU has written DC_VIDEO since power-on */
-
-/* the RAM of the blitter: the word at waddr, and the byte lanes of a write */
-static uint32_t vebra_ram_read32(void *ctx, uint32_t waddr)
-{
-    ULONG a = ((ULONG)waddr << 2) & 0x1FFFCu;
-
-    (void)ctx;
-    if (a >= VEBRA_TOP_BASE)
-        return (uint32_t)vebra_top[a - VEBRA_TOP_BASE] |
-               (uint32_t)vebra_top[a - VEBRA_TOP_BASE + 1] << 8 |
-               (uint32_t)vebra_top[a - VEBRA_TOP_BASE + 2] << 16 |
-               (uint32_t)vebra_top[a - VEBRA_TOP_BASE + 3] << 24;
-    return (uint32_t)vera_vram[a] | (uint32_t)vera_vram[a + 1] << 8 |
-           (uint32_t)vera_vram[a + 2] << 16 | (uint32_t)vera_vram[a + 3] << 24;
-}
-
-static void vebra_ram_write(void *ctx, uint32_t waddr, unsigned lanes, uint8_t data)
-{
-    ULONG a = ((ULONG)waddr << 2) & 0x1FFFCu;
-    unsigned i;
-
-    (void)ctx;
-    if (a >= VEBRA_TOP_BASE)            /* under the palette and the sprite attributes: not the picture */
-    {
-        for (i = 0; i < 4; i++)
-            if (lanes & (1u << i))
-                vebra_top[a - VEBRA_TOP_BASE + i] = data;
-        return;
-    }
-    if (VERA_VIDEO_VramWrite(a, a + 3u))        /* the picture changes: the renderer is told first */
-        vera_video_version++;
-    for (i = 0; i < 4; i++)
-        if (lanes & (1u << i))
-            vera_vram[a + i] = data;
-}
-
-/* The desktop is painted: layer 0 and the VGA output on, unless the CPU set DC_VIDEO itself. */
-static void vebra_boot_finished(void)
-{
-    if (vebra_dc_video_written)
-        return;
-    vera_dc[0][0] = (UBYTE)((vera_dc[0][0] & 0x6Cu) | 0x10u | 0x01u);
-    vera_video_version++;
-}
-
-/* Bring the blitter up to the time of the VERA clock (25 MHz, from the CPU cycles). */
-static void vebra_sync(void)
-{
-    unsigned ev;
-
-    vera_time_sync();
-    ev = VEBRA_BLT_Run(&vebra_blt, vera_time_now);
-    if (ev & VEBRA_BLT_EV_BOOT)
-        vebra_boot_finished();
-    if (ev & VEBRA_BLT_EV_DONE)         /* blit done: ISR / IEN bit 3 */
-    {
-        vera_isr |= 0x08u;
-        vera_update_irq();
-    }
-}
-
-/* FPGA power-on: the registers of the blitter, and the desktop starts */
-static void vebra_power_on(void)
-{
-    VEBRA_BLT_mem_t mem;
-
-    mem.ctx = NULL;
-    mem.read32 = vebra_ram_read32;
-    mem.write = vebra_ram_write;
-    memset(vebra_top, 0, sizeof(vebra_top));
-    vebra_dc_video_written = FALSE;
-    vera_time_sync();
-    VEBRA_BLT_Init(&vebra_blt, &mem, vera_time_now);
-}
-
-/* Reads of $09-$0C by DCSEL and of the blitter window; returns FALSE for what is as in the
- * VeraX16.  The FX registers do not exist: DCSEL 2 has FX_CTRL (three bits) and the release, every
- * other DCSEL not listed reads the release 'V', major, minor, build (top.v). */
-static int vebra_read_reg(int offset, int no_side_effects, UBYTE *out)
-{
-    int dcsel = (vera_ctrl >> 1) & 0x3F;
-
-    if (offset >= 0x09 && offset <= 0x0C)
-    {
-        switch (dcsel)
-        {
-        case 0x00:
-        case 0x01:
-            *out = vera_dc[dcsel][offset - 0x09];
-            return TRUE;
-        case 0x02:
-            if (offset == 0x09)
-            {
-                *out = (UBYTE)((fx_transparency_enabled << 7) | (fx_16bit_hop << 3) | (fx_4bit_mode << 2));
-                return TRUE;
-            }
-            break;
-        case 0x3E:                      /* the family: 'B', 'L', 'I', 'T' */
-            *out = (UBYTE)"BLIT"[offset - 0x09];
-            return TRUE;
-        case 0x3D:                      /* the blitter: interface, capabilities, registers, 0 */
-            *out = (offset == 0x09) ? VEBRA_BLIT_IFACE :
-                   (offset == 0x0A) ? VEBRA_BLIT_CAPS :
-                   (offset == 0x0B) ? VEBRA_BLIT_NREGS : 0x00u;
-            return TRUE;
-        default:
-            break;
-        }
-        *out = (offset == 0x09) ? (UBYTE)'V' :
-               (offset == 0x0A) ? (UBYTE)VEBRA_VERSION_MAJOR :
-               (offset == 0x0B) ? (UBYTE)VEBRA_VERSION_MINOR : (UBYTE)VEBRA_VERSION_BUILD;
-        return TRUE;
-    }
-    if (offset >= 0x1B && offset <= 0x1D)
-    {
-        uint8_t saved = vebra_blt.idx;
-
-        *out = VEBRA_BLT_Read(&vebra_blt, (unsigned)offset);
-        if (no_side_effects)            /* a debugger read does not step the index */
-            vebra_blt.idx = saved;
-        return TRUE;
-    }
-    return FALSE;
-}
-
-/* Writes of $09-$0C by DCSEL, of the layers and of the blitter window */
-static int vebra_write_reg(int offset, UBYTE byte, int dcsel)
-{
-    if (offset >= 0x09 && offset <= 0x0C)
-    {
-        switch (dcsel)
-        {
-        case 0x00:
-            if (offset == 0x09)
-            {
-                vera_dc[0][0] = byte & 0x73u;           /* sprites, layers 1 and 0, output mode */
-                vebra_dc_video_written = TRUE;
-            }
-            else
-                vera_dc[0][offset - 0x09] = byte;
-            break;
-        case 0x01:
-            vera_dc[1][offset - 0x09] = byte;
-            break;
-        case 0x02:
-            if (offset == 0x09)                         /* FX_CTRL: transparent writes, 16-bit hop, 4-bit mode */
-            {
-                fx_transparency_enabled = (byte >> 7) & 1;
-                fx_16bit_hop = (byte >> 3) & 1;
-                fx_4bit_mode = (byte >> 2) & 1;
-            }
-            break;
-        default:
-            break;                                      /* no other register exists */
-        }
-        return TRUE;
-    }
-    if (offset >= 0x0D && offset <= 0x1A)
-    {
-        UBYTE *layer = offset >= 0x14 ? vera_l1 : vera_l0;
-        int r = (offset >= 0x14 ? offset - 0x14 : offset - 0x0D);
-
-        layer[r] = (r == 4 || r == 6) ? (UBYTE)(byte & 0x0Fu) : byte;   /* the high bits of the scrolls */
-        return TRUE;
-    }
-    if (offset >= 0x1B && offset <= 0x1D)
-    {
-        VEBRA_BLT_Write(&vebra_blt, (unsigned)offset, byte);
-        return TRUE;
-    }
-    return FALSE;
 }
 
 #define VERA_SCANLINES_PER_FRAME 525u
@@ -1558,7 +1350,7 @@ static void veraqd_sync(void)
 /* FPGA power-on: the engine starts at 0 and paints the gray desktop */
 static void veraqd_power_on(void)
 {
-    VEBRA_BLT_mem_t mem;
+    QD_BLT_mem_t mem;
 
     mem.ctx = NULL;
     mem.read32 = veraqd_ram_read32;
@@ -1741,7 +1533,7 @@ static void vera_maybe_trigger_line_irq(void)
         return;
 
     /* composer.v: interlaced = video_output_mode[1] (DC_VIDEO bit 1) */
-    if (!MONO_BOARD && (vera_dc[0][0] & 0x02u) != 0)
+    if (!veraqd_mode && (vera_dc[0][0] & 0x02u) != 0)
     {
         if ((vera_scanline_raw >> 1) == (vera_irqline >> 1))
             vera_isr |= 0x02u;
@@ -2104,11 +1896,6 @@ static void vera_pcm_dac_tick(void)
 
 static void vera_pcm_sync(void)
 {
-    if (vebra_mode)                     /* no audio: this is where the blitter catches up with the time */
-    {
-        vebra_sync();
-        return;
-    }
     if (veraqd_mode)                    /* no audio: this is where the engine catches up with the time */
     {
         veraqd_sync();
@@ -2164,7 +1951,7 @@ static void vera_chip_reset(const char *caller)
 
     /* DC defaults */
     memset(vera_dc, 0, sizeof(vera_dc));
-    vera_dc[0][0] = MONO_BOARD ? 0x00 : 0x08;   /* DC_VIDEO: line_interlace_mode resets to 1 (top.v); VEBRA: video off until the desktop is painted */
+    vera_dc[0][0] = veraqd_mode ? 0x00 : 0x08;   /* DC_VIDEO: line_interlace_mode resets to 1 (top.v); VERAQD: video off until the firmware paints the desktop */
     vera_dc[0][1] = 128;    /* DC_HSCALE = 128 (1:1) */
     vera_dc[0][2] = 128;    /* DC_VSCALE = 128 (1:1) */
     /* DC secondary defaults (DCSEL=1 bank) */
@@ -2201,11 +1988,6 @@ static void vera_chip_reset(const char *caller)
 
     memset(vera_l0, 0, sizeof(vera_l0));
     memset(vera_l1, 0, sizeof(vera_l1));
-    if (vebra_mode)
-    {
-        vera_l0[0] = 0x04;              /* layer 0: bitmap, 1 bpp (top.v) */
-        vera_l0[2] = 0x01;              /* tile base 0, 640 pixels wide */
-    }
 
     vera_audio_ctrl = 0;
     vera_audio_rate = 0;
@@ -2292,8 +2074,6 @@ static void vera_power_on(const char *caller, unsigned int config_ms)
     if (veraqd_mode)
         memset(vera_vram, 0, sizeof(vera_vram));        /* no palette RAM: the whole VRAM is the engine's */
     vera_chip_reset(caller);
-    if (vebra_mode)
-        vebra_power_on();
     if (veraqd_mode)
         veraqd_power_on();
     vera_start_config_delay(config_ms);
@@ -2335,14 +2115,6 @@ static UBYTE vera_read_reg(int offset, int no_side_effects)
     int addrsel = vera_ctrl & 0x01;
     int dcsel   = (vera_ctrl >> 1) & 0x3F;
 
-    if (vebra_mode)
-    {
-        UBYTE value;
-
-        vebra_sync();                   /* the blitter up to now: BUSY, ISR bit 3, the RAM */
-        if (vebra_read_reg(offset, no_side_effects, &value))
-            return value;
-    }
     if (veraqd_mode)
     {
         UBYTE value;
@@ -2555,7 +2327,7 @@ static int vera_write_changes_picture(int offset)
                     (fx_2bit_poke_mode && fx_addr1_mode != FX_MODE_NORMAL)) ? 1 : 0;
         ULONG addr = VERA_FULL_ADDR(port);
 
-        if (!MONO_BOARD && (addr & ~0x3Fu) == VERA_PSG_REG_BASE)
+        if (!veraqd_mode && (addr & ~0x3Fu) == VERA_PSG_REG_BASE)
             return FALSE;
         /* FX writes reach at most the aligned 32-bit word (cache write) */
         addr &= 0x1FFFCu;
@@ -2568,8 +2340,6 @@ static int vera_write_changes_picture(int offset)
 
 static void vera_write_reg(int offset, UBYTE byte)
 {
-    if (vebra_mode)
-        vebra_sync();                   /* the blitter up to now, with the old registers */
     if (veraqd_mode)
         veraqd_sync();                  /* the engine up to now, with the old registers */
     if (offset >= 0x1B && offset <= 0x1D)
@@ -2691,15 +2461,13 @@ static void vera_write_reg(int offset, UBYTE byte)
         break;
     case 0x07:  /* ISR — writing 1 clears VSYNC/LINE/SPRCOL only (HDL: bits 2:0);
                  * AFLOW (bit 3) and the collision bits (7:4) are not clearable */
-        vera_isr &= (UBYTE)~(byte & (MONO_BOARD ? 0x0Fu : 0x07u));   /* VEBRA, VERAQD: bit 3 is the blitter's / the engine's and clears */
+        vera_isr &= (UBYTE)~(byte & (veraqd_mode ? 0x0Fu : 0x07u));   /* VERAQD: bit 3 is the engine's and clears */
         vera_update_irq();
         break;
     case 0x08:
         vera_irqline = (vera_irqline & 0x0100u) | byte;
         break;
     default:
-        if (vebra_mode && vebra_write_reg(offset, byte, dcsel))
-            break;
         if (veraqd_mode && veraqd_write_reg(offset, byte, dcsel))
             break;
         /* DCSEL-muxed: offsets 0x09-0x0C */
@@ -2906,34 +2674,8 @@ int PBI_VERAX16_Initialise(int *argc, char *argv[])
 
         recognized = FALSE;
 
-        /* -vebra[-X]: the options of the same card with the blit-0.1 bitstream, which are
-         * those of -verax16[-X] (it has no audio: no -vebra-psg-volume) */
-        if (strcmp(arg, "-vebra") == 0 || strcmp(arg, "--use-vebra") == 0)
-        {
-            PBI_VERAX16_enabled = TRUE;
-            vebra_mode = TRUE;
-            recognized = TRUE;
-        }
-        else
-        if (strcmp(arg, "-vebra-rom") == 0 && i + 1 < *argc)
-        {
-            Util_strlcpy(vebra_rom_filename, argv[i + 1], sizeof(vebra_rom_filename));
-            i++;
-            recognized = TRUE;
-        }
-        else
-        if (strncmp(arg, "-vebra-", 7) == 0 && strcmp(arg, "-vebra-psg-volume") != 0 &&
-            strlen(arg) < sizeof(alias) - 4)
-        {
-            snprintf(alias, sizeof(alias), "-verax16-%s", arg + 7);
-            arg = alias;
-        }
-
         /* -veraqd[-X]: the options of the same card with the qd bitstream (QuickDraw engine), which
          * are those of -verax16[-X] (no audio either: no -veraqd-psg-volume) */
-        if (recognized)
-            ;
-        else
         if (strcmp(arg, "-veraqd") == 0 || strcmp(arg, "--use-veraqd") == 0)
         {
             PBI_VERAX16_enabled = TRUE;
@@ -3079,13 +2821,6 @@ int PBI_VERAX16_Initialise(int *argc, char *argv[])
                 Log_print("\t                    exact while it costs at most half a frame and the emulator keeps up, else fast");
                 Log_print("\t-verax16-sdcard F   Raw SD image file (for example from dd) exposed through VERA SPI");
                 Log_print("\t                    The Atari driver handles MBR/GPT/filesystems on top of the raw 512-byte blocks");
-                Log_print("\t-vebra              Enable the VEBRA (Versatile Embedded Blitter Retro Adapter) PBI card: the same");
-                Log_print("\t                    board with the blit-0.1 bitstream (1 bpp blitter, power-on desktop, no audio, no FX)");
-                Log_print("\t                    instead of the VeraX16 one; also enables RAMbo 256K");
-                Log_print("\t--use-vebra         Alias for -vebra");
-                Log_print("\t-vebra-rom F        OS handler ROM of the VEBRA (none by default: the VeraX16 one paints text on the desktop)");
-                Log_print("\t-vebra-X ...        The options -verax16-X (pbi-id, config-ms, debuglevel, scale, renderer, sdcard)");
-                Log_print("\t                    for the VEBRA; there is no -vebra-psg-volume");
                 Log_print("\t-veraqd             Enable the VERAQD PBI card: the same board with the qd bitstream (QuickDraw");
                 Log_print("\t                    engine: 640x480 1 bpp, cursor, a processor that runs QuickDraw from commands,");
                 Log_print("\t                    no audio, no layers, no FX); also enables RAMbo 256K");
@@ -3104,28 +2839,17 @@ int PBI_VERAX16_Initialise(int *argc, char *argv[])
     if (!PBI_VERAX16_enabled)
         return TRUE;
 
-    if (veraqd_mode && vebra_mode)
-    {
-        Log_print("VERAQD: -veraqd and -vebra are two bitstreams of the same board: using the VERAQD");
-        vebra_mode = FALSE;
-    }
     if (veraqd_mode && verax16_asked)
         Log_print("VERAQD: -veraqd and -verax16 are two bitstreams of the same board: using the VERAQD");
-    else
-    if (vebra_mode && verax16_asked)
-        Log_print("VEBRA: -vebra and -verax16 are two bitstreams of the same board: using the VEBRA");
 
     if (veraqd_mode)
         veraqd_load_firmware();
 
     vera_power_on("INITIAL_SETUP", (unsigned int)verax16_config_ms);
 
-    /* The OS handler ROM of the card (VEBRA: none unless -vebra-rom / VEBRA_ROM) */
+    /* The OS handler ROM of the card (VERAQD: none unless -veraqd-rom / VERAQD_ROM) */
     if (veraqd_mode)
         Util_strlcpy(rom_name, veraqd_rom_filename, sizeof(rom_name));
-    else
-    if (vebra_mode)
-        Util_strlcpy(rom_name, vebra_rom_filename, sizeof(rom_name));
     else
         Util_strlcpy(rom_name, verax16_rom_filename, sizeof(rom_name));
     if (rom_name[0] != '\0')
@@ -3164,11 +2888,6 @@ int PBI_VERAX16_Initialise(int *argc, char *argv[])
     return TRUE;
 }
 
-int PBI_VERAX16_IsVebra(void)
-{
-    return vebra_mode;
-}
-
 int PBI_VERAX16_IsVeraQD(void)
 {
     return veraqd_mode;
@@ -3201,9 +2920,9 @@ void PBI_VERAX16_Reset(void)
 }
 
 /* The VERA X16 board carries a RAMbo 256K expansion banked through PORTB,
- * so with the card present the machine always has that RAM: with the VEBRA
- * and VERAQD bitstreams too (-vebra, -veraqd), it is the same board.  Called on
- * every machine (re)initialisation, before the memory is set up. */
+ * so with the card present the machine always has that RAM: with the VERAQD
+ * bitstream too (-veraqd), it is the same board.  Called on every machine
+ * (re)initialisation, before the memory is set up. */
 void PBI_VERAX16_ForceRAMbo(void)
 {
     if (!PBI_VERAX16_enabled)
@@ -3233,13 +2952,6 @@ int PBI_VERAX16_ReadConfig(char *string, char *ptr)
 {
     char alias[64];
 
-    /* VEBRA_ROM is the ROM of the VEBRA; the other VEBRA_X are VERAX16_X (the same board and host
-     * settings; no VEBRA_PSG_VOLUME: it has no audio) */
-    if (strcmp(string, "VEBRA_ROM") == 0)
-    {
-        Util_strlcpy(vebra_rom_filename, ptr, sizeof(vebra_rom_filename));
-        return TRUE;
-    }
     if (strcmp(string, "VERAQD_ROM") == 0)
     {
         Util_strlcpy(veraqd_rom_filename, ptr, sizeof(veraqd_rom_filename));
@@ -3254,13 +2966,6 @@ int PBI_VERAX16_ReadConfig(char *string, char *ptr)
         strlen(string) < sizeof(alias) - 8)
     {
         snprintf(alias, sizeof(alias), "VERAX16_%s", string + 7);
-        string = alias;
-    }
-    else
-    if (strncmp(string, "VEBRA_", 6) == 0 && strcmp(string, "VEBRA_PSG_VOLUME") != 0 &&
-        strlen(string) < sizeof(alias) - 8)
-    {
-        snprintf(alias, sizeof(alias), "VERAX16_%s", string + 6);
         string = alias;
     }
     if (strcmp(string, "VERAX16_ROM") == 0)
@@ -3316,7 +3021,6 @@ int PBI_VERAX16_ReadConfig(char *string, char *ptr)
 void PBI_VERAX16_WriteConfig(FILE *fp)
 {
     fprintf(fp, "VERAX16_ROM=%s\n", verax16_rom_filename);
-    fprintf(fp, "VEBRA_ROM=%s\n", vebra_rom_filename);
     fprintf(fp, "VERAQD_ROM=%s\n", veraqd_rom_filename);
     fprintf(fp, "VERAQD_FW=%s\n", veraqd_fw_filename);
     fprintf(fp, "VERAX16_SDCARD=%s\n", verax16_sdcard_filename);
@@ -3388,7 +3092,7 @@ int PBI_VERAX16_D1ffPutByte(UBYTE byte)
                 PBI_VERAX16_enabled = 1;
             }
             else
-                VERAX16_LOG(MONO_BOARD ? 1 : 0, "%s: no ROM loaded, $D800 not mapped", BOARD_NAME);
+                VERAX16_LOG(veraqd_mode ? 1 : 0, "%s: no ROM loaded, $D800 not mapped", BOARD_NAME);
         }
         /* No ROM image: nothing to map at $D800 (the Math Pack stays),
          * but the card is selected and the VERA registers answer. */
@@ -3472,7 +3176,7 @@ void PBI_VERAX16_GetRegSnap(VERA_RegSnap *s)
     memcpy(s->dc, vera_dc, sizeof(s->dc));
     memcpy(s->l0,  vera_l0,    7);
     memcpy(s->l1,  vera_l1,    7);
-    if (MONO_BOARD && (s->dc[0][0] & 0x03u) != 0x01u)
+    if (veraqd_mode && (s->dc[0][0] & 0x03u) != 0x01u)
         s->dc[0][0] &= (UBYTE)~0x03u;   /* the VGA is the only output: any other mode is video off */
 }
 
@@ -3583,7 +3287,7 @@ void PBI_VERAX16_SoundMix(void *buffer, int sndn, unsigned int channels, int sam
     UBYTE *buffer8;
     SWORD *buffer16;
 
-    if (MONO_BOARD)                     /* no audio: the codec pins are driven, silent */
+    if (veraqd_mode)                    /* no audio: the codec pins are driven, silent */
         return;
     if (!PBI_VERAX16_enabled || buffer == NULL || sndn <= 0 || channels == 0u ||
         vera_host_playback_freq == 0u || (sample_size != 1 && sample_size != 2))
