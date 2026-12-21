@@ -35,7 +35,9 @@ What the fork adds to upstream Atari800:
   * VERAQD PBI card (-veraqd): the same board with the qd-0.1 bitstream (QuickDraw engine):
     fixed 640x480 1 bpp screen with a 16x16 hardware cursor, a small processor in the FPGA
     that runs QuickDraw (rectangles, ovals, lines, polygons, arcs, copying, text) from
-    commands written to $D10D, a power-on desktop, no audio. The emulation runs the real
+    commands written to $D10D, including the pictures (REC_BEGIN / REC_END / EXEC_LIST:
+    commands recorded into the VRAM and run again from there), a power-on desktop, no
+    audio. The emulation runs the real
     firmware of the bitstream (built in; -veraqd-fw FILE loads another) on a clocked model
     of the processor and of its blitter. Same PBI card as -verax16, selected instead of it;
     built with the same --enable-pbi_verax16. "atari800 -help" lists the -veraqd-* options;
